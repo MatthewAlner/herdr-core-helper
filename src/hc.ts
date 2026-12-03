@@ -51,6 +51,13 @@ export async function getTerminal(id: string): Promise<Terminal> {
   return (await hcJson(['get', id, '--json'])) as Terminal;
 }
 
+/** The live terminals `hc ls --json` lists. */
+export async function listTerminals(): Promise<ListedTerminal[]> {
+  const terminals = ((await hcJson(['ls', '--json'])) as { terminals?: unknown })?.terminals;
+  if (!Array.isArray(terminals)) throw new HchError("hc ls --json didn't list terminals");
+  return terminals as ListedTerminal[];
+}
+
 /** Start a kept, parentless background terminal; returns `hc run`'s JSON. */
 export async function runTerminal(args: string[]): Promise<unknown> {
   return await hcJson(['run', '--bg', '--no-parent', '--keep', '--json', ...args]);

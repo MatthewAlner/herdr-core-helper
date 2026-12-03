@@ -32,19 +32,23 @@ export function formatVersion(tab: string, installed: string): string {
   return `herdr core ${tab}, ${installed} installed (older)`;
 }
 
-/** The executable of the herdr core process holding this terminal (the shell's parent). */
-async function holderExecutable(shellPid: number): Promise<string> {
-  const holder = (await $`ps -o ppid= -p ${shellPid}`.text()).trim();
-  for await (const line of $`lsof -a -p ${holder} -d txt -Fn`.quiet().lines()) {
+/** The pid of the herdr core process holding a terminal: its shell's parent. */
+export async function holderPid(shellPid: number): Promise<string> {
+  return (await $`ps -o ppid= -p ${shellPid}`.quiet().text()).trim();
+}
+
+/** The executable a process runs. */
+export async function executableOf(pid: string): Promise<string> {
+  for await (const line of $`lsof -a -p ${pid} -d txt -Fn`.quiet().lines()) {
     if (line.startsWith('n')) return line.slice(1);
   }
-  throw new HchError(`couldn't find the executable of process ${holder}`);
+  throw new HchError(`couldn't find the executable of process ${pid}`);
 }
 
 /** The build this terminal's herdr core holder runs, and the installed one. */
 export async function readVersions(): Promise<{ tab: string; installed: string }> {
   const t = await getTerminal(requireTerminalId());
-  const exe = await holderExecutable(t.pid);
+  const exe = await executableOf(await holderPid(t.pid));
   const tab = parseVersion(await $`${exe} --version`.text());
   const installed = parseVersion(await hcVersion());
   return { tab, installed };

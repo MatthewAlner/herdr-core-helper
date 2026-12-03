@@ -1,6 +1,7 @@
-import type { ListedTerminal } from '../hc.ts';
-import type { Rows } from '../output.ts';
-import { compareVersions } from './version.ts';
+import { $ } from 'bun';
+import { getTerminal, hcVersion, listTerminals, type ListedTerminal } from '../hc.ts';
+import { render, type Format, type Rows } from '../output.ts';
+import { compareVersions, executableOf, holderPid, parseVersion } from './version.ts';
 
 /** How a terminal's build compares with the installed one, in `hch version`'s words. */
 export type Status = 'up to date' | 'run hch update' | 'newer';
@@ -67,4 +68,37 @@ export function formatVersions(entries: VersionEntry[]): string {
         .trimEnd(),
     )
     .join('\n');
+}
+
+/** Every live terminal's build, reading each holder process's executable once. */
+async function readTerminalVersions(terminals: ListedTerminal[]): Promise<Map<string, string | null>> {
+  const byHolder = new Map<string, Promise<string>>();
+  const holderVersion = (pid: string) => {
+    let version = byHolder.get(pid);
+    if (!version) {
+      version = executableOf(pid).then(async exe => parseVersion(await $`${exe} --version`.quiet().text()));
+      byHolder.set(pid, version);
+    }
+    return version;
+  };
+  const versions = await Promise.all(
+    terminals.map(async ({ address }) => {
+      try {
+        return await holderVersion(await holderPid((await getTerminal(address)).pid));
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return new Map(terminals.map(({ address }, i) => [address, versions[i] ?? null]));
+}
+
+/** `hch version --all`: every live terminal and the herdr core build it runs. */
+export async function versionAll(format: Format): Promise<void> {
+  const terminals = await listTerminals();
+  const installed = parseVersion(await hcVersion());
+  const entries = buildEntries(terminals, await readTerminalVersions(terminals), installed);
+  console.log(
+    render(format, { plain: () => formatVersions(entries), json: entries, rows: () => versionsRows(entries) }),
+  );
 }

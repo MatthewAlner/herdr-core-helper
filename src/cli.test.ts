@@ -9,22 +9,24 @@ function fake(dir: string, name: string, body: string) {
   writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`);
   chmodSync(join(dir, name), 0o755);
 }
-// A fake `hc`: `--version` reports $FAKE_INSTALLED; anything else is logged to $FAKE_HC_LOG, prints
+// A fake `hc`: `--version` reports $FAKE_INSTALLED; `ls` prints $FAKE_HC_LS_STDOUT; anything else is logged to $FAKE_HC_LOG, prints
 // $FAKE_HC_STDOUT and $FAKE_HC_STDERR, and exits $FAKE_HC_EXIT.
 fake(
   fakeBin,
   'hc',
   `if [ "$1" = --version ]; then echo "hc $FAKE_INSTALLED"; exit 0; fi
 echo "$*" >> "$FAKE_HC_LOG"
+if [ "$1" = ls ]; then printf '%s' "$FAKE_HC_LS_STDOUT"; exit 0; fi
 printf '%s' "$FAKE_HC_STDOUT"
 printf '%s' "$FAKE_HC_STDERR" >&2
 exit "\${FAKE_HC_EXIT:-0}"`,
 );
 // `hch version` finds the tab's build from the shell's parent process: `ps` names it, `lsof` gives its
-// executable, and that executable, a fake holder, reports $FAKE_TAB.
+// executable, and that executable, a fake holder, reports $FAKE_TAB and logs each run to $FAKE_HOLDER_LOG.
 fake(fakeBin, 'ps', 'echo 1');
 fake(fakeBin, 'lsof', `echo "n${join(fakeBin, 'holder')}"`);
-fake(fakeBin, 'holder', 'echo "herdr-core $FAKE_TAB"');
+fake(fakeBin, 'holder', 'echo run >> "$FAKE_HOLDER_LOG"; echo "herdr-core $FAKE_TAB"');
+const holderLog = join(fakeBin, 'holder.log');
 
 // A fake `herdr-app`, in its own folder so a test can leave it off PATH, that logs its
 // arguments to $FAKE_APP_LOG, prints $FAKE_APP_STDOUT and exits $FAKE_APP_EXIT.
@@ -40,7 +42,7 @@ afterAll(() => {
   rmSync(fakeAppBin, { recursive: true, force: true });
 });
 
-type Hc = { stdout?: string; stderr?: string; exit?: number };
+type Hc = { stdout?: string; stderr?: string; exit?: number; ls?: string };
 type App = { stdout?: string; exit?: number };
 type Versions = { tab?: string; installed?: string };
 
@@ -51,9 +53,12 @@ function hch(
 ) {
   rmSync(appLog, { force: true });
   rmSync(hcLog, { force: true });
+  rmSync(holderLog, { force: true });
   const env: Record<string, string> = {
     PATH: [fakeBin, ...(app ? [fakeAppBin] : []), '/usr/bin', '/bin'].join(':'),
     FAKE_HC_STDOUT: hc.stdout ?? '',
+    FAKE_HC_LS_STDOUT: hc.ls ?? '',
+    FAKE_HOLDER_LOG: holderLog,
     FAKE_HC_STDERR: hc.stderr ?? '',
     FAKE_HC_EXIT: String(hc.exit ?? 0),
     FAKE_APP_STDOUT: app?.stdout ?? '',
@@ -352,4 +357,82 @@ test('help ignores extra arguments', () => {
   const r = hch(['help', 'where']);
   expect(r.exit).toBe(0);
   expect(r.stdout).toContain('Usage: hch <command>');
+});
+
+const ls = (...addresses: string[]) =>
+  JSON.stringify({ terminals: addresses.map((address, i) => ({ address, where: `space${i} / 1`, agent: 'zsh' })) });
+const got = JSON.stringify({ address: 't1', pid: 42, cwd: '/', labels: {} });
+
+test('version --all lists every live terminal without needing HC_TERMINAL_ID', () => {
+  const r = hch(['version', '--all'], {
+    hc: { ls: ls('t1', 't2'), stdout: got },
+    versions: { tab: '0.1.20', installed: '0.1.21' },
+  });
+  expect(r.exit).toBe(0);
+  expect(r.stdout).toBe(
+    [
+      'Version  Status          Terminal  Where       Agent',
+      '0.1.20   run hch update  t1        space0 / 1  zsh',
+      '0.1.20   run hch update  t2        space1 / 1  zsh',
+      '',
+    ].join('\n'),
+  );
+});
+
+test('version -a is --all', () => {
+  const r = hch(['version', '-a'], { hc: { ls: ls('t1'), stdout: got } });
+  expect(r.exit).toBe(0);
+  expect(r.stdout).toContain('0.1.21   up to date  t1');
+});
+
+test('version --all runs each holder once however many terminals share it', async () => {
+  const r = hch(['version', '--all'], { hc: { ls: ls('t1', 't2', 't3'), stdout: got } });
+  expect(r.exit).toBe(0);
+  expect((await Bun.file(holderLog).text()).trimEnd().split('\n')).toEqual(['run']);
+});
+
+test('version --all --json prints the entries', () => {
+  const r = hch(['version', '--all', '--json'], { hc: { ls: ls('t1'), stdout: got } });
+  expect(r.exit).toBe(0);
+  expect(JSON.parse(r.stdout)).toEqual([
+    { version: '0.1.21', status: 'up to date', address: 't1', where: 'space0 / 1', agent: 'zsh' },
+  ]);
+});
+
+test('version --all --markdown and --table print the five columns', () => {
+  const md = hch(['version', '--all', '--markdown'], { hc: { ls: ls('t1'), stdout: got } });
+  expect(md.stdout).toStartWith('| Version | Status     | Terminal |');
+  const table = hch(['version', '--all', '--table'], { hc: { ls: ls('t1'), stdout: got } });
+  expect(table.stdout).toStartWith('┌');
+  expect(table.stdout).toContain('Version');
+});
+
+test('version --all with no live terminals says so', () => {
+  const hc = { ls: '{"terminals":[]}' };
+  expect(hch(['version', '--all'], { hc }).stdout).toBe('no live terminals\n');
+  expect(hch(['version', '--all', '--json'], { hc }).stdout).toBe('[]\n');
+});
+
+test("a terminal whose version can't be read shows ? and the rest still print", () => {
+  const r = hch(['version', '--all'], { hc: { ls: ls('t1'), stdout: 'not json' } });
+  expect(r.exit).toBe(0);
+  expect(r.stdout).toContain('?        ?       t1');
+});
+
+test('version --all reports hc ls output with no terminals array cleanly', () => {
+  const r = hch(['version', '--all'], { hc: { ls: '{}' } });
+  expect(r.exit).toBe(1);
+  expect(r.stderr).toBe("hch: hc ls --json didn't list terminals\n");
+});
+
+test('version without --all still needs an hc terminal', () => {
+  const r = hch(['version']);
+  expect(r.exit).toBe(1);
+  expect(r.stderr).toBe('hch: not in an hc terminal\n');
+});
+
+test("a holder whose version can't be read shows ? instead of failing the table", () => {
+  const r = hch(['version', '--all'], { hc: { ls: ls('t1'), stdout: got }, versions: { tab: '' } });
+  expect(r.exit).toBe(0);
+  expect(r.stdout).toContain('?        ?       t1');
 });
