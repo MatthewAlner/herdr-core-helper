@@ -436,3 +436,9 @@ test("a holder whose version can't be read shows ? instead of failing the table"
   expect(r.exit).toBe(0);
   expect(r.stdout).toContain('?        ?       t1');
 });
+
+test("a holder reporting a version that isn't semver shows ? instead of failing the table", () => {
+  const r = hch(['version', '--all'], { hc: { ls: ls('t1'), stdout: got }, versions: { tab: 'dev' } });
+  expect(r.exit).toBe(0);
+  expect(r.stdout).toContain('?        ?       t1');
+});

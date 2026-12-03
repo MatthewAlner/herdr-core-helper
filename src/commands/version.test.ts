@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { HchError } from '../hc.ts';
-import { compareVersions, formatVersion, parseVersion, versionRows } from './version.ts';
+import { compareVersions, executablePath, formatVersion, parseVersion, versionRows } from './version.ts';
 
 test('parseVersion takes the second field of the first line', () => {
   expect(parseVersion('hc 0.1.21\n')).toBe('0.1.21');
@@ -40,4 +40,12 @@ test('versionRows gives a header and a row each for tab and installed', () => {
       ['Installed', '0.1.21'],
     ],
   });
+});
+
+test("executablePath keeps lsof's path while the file is there", () => {
+  expect(executablePath('/usr/local/bin/herdr-core', '1609')).toBe('/usr/local/bin/herdr-core');
+});
+
+test('executablePath runs a replaced binary through /proc, where the old build still lives', () => {
+  expect(executablePath('/usr/local/bin/herdr-core (deleted)', '1609')).toBe('/proc/1609/exe');
 });

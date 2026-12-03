@@ -76,7 +76,11 @@ async function readTerminalVersions(terminals: ListedTerminal[]): Promise<Map<st
   const holderVersion = (pid: string) => {
     let version = byHolder.get(pid);
     if (!version) {
-      version = executableOf(pid).then(async exe => parseVersion(await $`${exe} --version`.quiet().text()));
+      version = executableOf(pid).then(async exe => {
+        const v = parseVersion(await $`${exe} --version`.quiet().text());
+        Bun.semver.order(v, v); // throws on a version that isn't semver, so it reads as unknown
+        return v;
+      });
       byHolder.set(pid, version);
     }
     return version;

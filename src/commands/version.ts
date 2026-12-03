@@ -37,10 +37,18 @@ export async function holderPid(shellPid: number): Promise<string> {
   return (await $`ps -o ppid= -p ${shellPid}`.quiet().text()).trim();
 }
 
+/**
+ * A runnable path for the executable lsof names. Once `hc update` replaces the binary, Linux's lsof
+ * names the old one `<path> (deleted)`, and only `/proc/<pid>/exe` still runs that old build.
+ */
+export function executablePath(name: string, pid: string): string {
+  return name.endsWith(' (deleted)') ? `/proc/${pid}/exe` : name;
+}
+
 /** The executable a process runs. */
 export async function executableOf(pid: string): Promise<string> {
   for await (const line of $`lsof -a -p ${pid} -d txt -Fn`.quiet().lines()) {
-    if (line.startsWith('n')) return line.slice(1);
+    if (line.startsWith('n')) return executablePath(line.slice(1), pid);
   }
   throw new HchError(`couldn't find the executable of process ${pid}`);
 }
