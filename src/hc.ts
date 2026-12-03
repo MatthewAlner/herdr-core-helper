@@ -8,6 +8,9 @@ export type Terminal = {
   labels: Record<string, string>;
 };
 
+/** The fields of an `hc ls --json` entry that hch uses. */
+export type ListedTerminal = { address: string; where?: string; agent?: string };
+
 /** An error hch reports as `hch: <message>` and exits with `exitCode`. */
 export class HchError extends Error {
   constructor(
