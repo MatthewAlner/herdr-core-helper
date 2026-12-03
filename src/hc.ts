@@ -8,6 +8,9 @@ export type Terminal = {
   labels: Record<string, string>;
 };
 
+/** The fields of an `hc ls --json` entry that hch uses. */
+export type ListedTerminal = { address: string; where?: string; agent?: string };
+
 /** An error hch reports as `hch: <message>` and exits with `exitCode`. */
 export class HchError extends Error {
   constructor(
@@ -46,6 +49,13 @@ async function hcJson(args: string[]): Promise<unknown> {
 
 export async function getTerminal(id: string): Promise<Terminal> {
   return (await hcJson(['get', id, '--json'])) as Terminal;
+}
+
+/** The live terminals `hc ls --json` lists. */
+export async function listTerminals(): Promise<ListedTerminal[]> {
+  const terminals = ((await hcJson(['ls', '--json'])) as { terminals?: unknown })?.terminals;
+  if (!Array.isArray(terminals)) throw new HchError("hc ls --json didn't list terminals");
+  return terminals as ListedTerminal[];
 }
 
 /** Start a kept, parentless background terminal; returns `hc run`'s JSON. */

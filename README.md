@@ -12,6 +12,7 @@ hch <command> [--json | --table | --markdown]
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `hch where`          | Show the space, tab and pane this terminal is in, by name and id                                                                 |
 | `hch version`        | Show the herdr core build this tab runs, and the installed one                                                                   |
+| `hch version --all`  | List every live terminal and the build it runs, oldest first. `-a` for short; it works outside an `hc` terminal too              |
 | `hch update`         | When this tab runs an older herdr core, replace its shell with a fresh one on the installed build, in the same tab and directory |
 | `hch completion zsh` | Print a zsh completion script                                                                                                    |
 | `hch help`           | Show usage                                                                                                                       |
@@ -25,11 +26,18 @@ pane:  t14
 $ hch version
 herdr core 0.1.20, 0.1.21 installed: run hch update
 
+$ hch version --all
+Version  Status          Terminal  Where           Agent
+0.1.20   run hch update  t12       other-proj / 1  zsh
+0.1.21   up to date      t14       my-project / 1  claude-code
+
 $ hch update
 herdr core 0.1.20, 0.1.21 installed: run hch update
 Update this tab to 0.1.21? [y/N] y
 hch update: t14 -> t15
 ```
+
+`hch version --all` lists live terminals only. A terminal whose build can't be read shows `?` (`null` in JSON), and the rest still print.
 
 When the tab is up to date, `hch version` and `hch update` both print `herdr core 0.1.21, up to date`, and `hch update` stops there. If the tab runs a newer build than the installed one, they print `herdr core 0.1.22, 0.1.21 installed (older)` instead.
 
@@ -109,6 +117,17 @@ $ hch version --json
   "installed": "0.1.21",
   "up_to_date": false
 }
+
+$ hch version --all --json
+[
+  {
+    "version": "0.1.20",
+    "status": "run hch update",
+    "address": "t12",
+    "where": "other-proj / 1",
+    "agent": "zsh"
+  }
+]
 
 $ hch update --json -y
 {

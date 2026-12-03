@@ -6,6 +6,7 @@ import type { Format } from './output.ts';
 import { completionScript, shells, type CommandInfo, type Flag } from './commands/completion.ts';
 import { update } from './commands/update.ts';
 import { version } from './commands/version.ts';
+import { versionAll } from './commands/version-all.ts';
 import { where } from './commands/where.ts';
 
 /** `flags` holds the long names of the command's own flags that were given (`-y` arrives as `yes`). */
@@ -22,7 +23,8 @@ const commands: Record<string, Command> = {
   version: {
     description: 'show whether this tab runs the installed herdr core',
     formats: ['plain', 'json', 'table', 'markdown'],
-    run: version,
+    flags: [{ name: 'all', short: 'a', description: 'list every live terminal by the build it runs' }],
+    run: (format, _args, flags) => (flags.has('all') ? versionAll(format) : version(format)),
   },
   update: {
     description: "update this tab's shell to the installed herdr core, asking first",
