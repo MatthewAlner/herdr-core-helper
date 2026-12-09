@@ -1,5 +1,5 @@
-// Metadata for the automattech build blog: Herdr Core Helper.
-// Optional fields are commented out; uncomment the ones you want.
+// Lists this project on the automattech build blog.
+// Run `blog guide` before making changes: it explains every field, the optional ones included.
 {
   blog: true,
   showcase: false,
@@ -11,14 +11,10 @@
 
   tagline: 'Little helpers for herdr core.',
   motivation: 'These started as zsh functions in my dotfiles. As they grew, I wanted them tested and in one place rather than as jq pipelines in an alias file, and easy for other herdr core users to install and use too.',
-  stage: 'usable', // idea | spike | research | prototype | usable | complete | product
+  stage: 'usable',
   links: {
     github: 'https://github.com/MatthewAlner/herdr-core-helper',
   },
-  tags: ['tool', 'cli', 'terminal', 'herdr', 'developer tools'], // subjects and purposes
-  stack: ['TypeScript', 'Bun'], // technologies
-  // screenshots: {
-  //   cover: "docs/cover.png", // project-relative path or HTTPS URL
-  //   items: [{ src: "docs/screenshot.png", alt: "What it shows", caption: "Optional caption" }],
-  // },
+  tags: ['tool', 'cli', 'terminal', 'herdr', 'developer tools'],
+  stack: ['TypeScript', 'Bun'],
 }
