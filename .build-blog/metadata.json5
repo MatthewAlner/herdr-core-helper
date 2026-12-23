@@ -16,5 +16,5 @@
     github: 'https://github.com/MatthewAlner/herdr-core-helper',
   },
   tags: ['developer-tools', 'cli', 'terminal', 'herdr'],
-  stack: ['typescript', 'bun'],
+  stack: ['typescript', 'bun', 'herdr'],
 }
